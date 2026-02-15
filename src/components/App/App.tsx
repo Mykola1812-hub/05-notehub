@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useDebouncedCallback } from "use-debounce";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import css from "./App.module.css";
 
 import SearchBox from "../SearchBox/SearchBox";
@@ -10,14 +9,11 @@ import NoteList from "../NoteList/NoteList";
 import Modal from "../Modal/Modal";
 import NoteForm from "../NoteForm/NoteForm";
 
-import { createNote, deleteNote, fetchNotes } from "../../services/noteService";
-import type { NoteTag } from "../../types/note";
+import { fetchNotes } from "../../services/noteService";
 
 const PER_PAGE = 12;
 
 export default function App() {
-  const qc = useQueryClient();
-
   const [page, setPage] = useState<number>(1);
   const [searchInput, setSearchInput] = useState<string>("");
   const [search, setSearch] = useState<string>("");
@@ -33,23 +29,12 @@ export default function App() {
   const { data, isLoading, isError } = useQuery({
     queryKey,
     queryFn: () =>
-      fetchNotes({ page, perPage: PER_PAGE, search: search || undefined }),
-    staleTime: 30_000,
-  });
-
-  const createMutation = useMutation({
-    mutationFn: (payload: { title: string; content: string; tag: NoteTag }) =>
-      createNote(payload),
-    onSuccess: async () => {
-      setIsModalOpen(false);
-      await qc.invalidateQueries({ queryKey: ["notes"] });
-    },
-  });
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteNote(id),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["notes"] });
-    },
+      fetchNotes({
+        page,
+        perPage: PER_PAGE,
+        search: search || undefined,
+      }),
+    placeholderData: keepPreviousData,
   });
 
   const notes = data?.notes ?? [];
@@ -86,18 +71,10 @@ export default function App() {
       {isLoading && <p>Loading...</p>}
       {isError && <p>Something went wrong. Try again.</p>}
 
-      {notes.length > 0 && (
-        <NoteList notes={notes} onDelete={(id) => deleteMutation.mutate(id)} />
-      )}
+      {notes.length > 0 && <NoteList notes={notes} />}
 
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)}>
-        <NoteForm
-          onCancel={() => setIsModalOpen(false)}
-          isSubmitting={createMutation.isPending}
-          onSubmit={async (values) => {
-            await createMutation.mutateAsync(values);
-          }}
-        />
+        <NoteForm onClose={() => setIsModalOpen(false)} />
       </Modal>
     </div>
   );
